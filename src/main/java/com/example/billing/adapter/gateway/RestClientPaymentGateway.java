@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -21,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public class RestClientPaymentGateway implements PaymentGateway {
 
+    private static final Logger LOG = LoggerFactory.getLogger(RestClientPaymentGateway.class);
     private static final String CHARGES = "/v1/charges";
     private static final String REFUNDS = "/v1/refunds";
     private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
@@ -74,21 +77,35 @@ public class RestClientPaymentGateway implements PaymentGateway {
                 .uri(path)
                 .header(IDEMPOTENCY_KEY, idempotencyKey)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(json.writeValueAsBytes(body)), classifier);
+                .body(json.writeValueAsBytes(body)), new CallLabel("POST", path, idempotencyKey), classifier);
     }
 
     private <T> GatewayReply<T> get(String path, String merchantReference, ResponseClassifier<T> classifier) {
         return exchange(client.get()
-                .uri(uri -> uri.path(path).queryParam(MERCHANT_REFERENCE, merchantReference).build()), classifier);
+                .uri(uri -> uri.path(path).queryParam(MERCHANT_REFERENCE, merchantReference).build()),
+                new CallLabel("GET", path, merchantReference), classifier);
     }
 
-    private static <T> GatewayReply<T> exchange(RestClient.RequestHeadersSpec<?> request, ResponseClassifier<T> classifier) {
+    private static <T> GatewayReply<T> exchange(RestClient.RequestHeadersSpec<?> request, CallLabel call,
+                                                ResponseClassifier<T> classifier) {
         try {
-            return request.exchange((sent, response) ->
-                    classifier.classify(response.getStatusCode().value(), response.getBody()));
+            return request.exchange((sent, response) -> {
+                int status = response.getStatusCode().value();
+                GatewayReply<T> reply = classifier.classify(status, response.getBody());
+                if (reply.isTransient()) {
+                    LOG.warn("payment gateway {} {} for {} answered HTTP {}: outcome unknown", call.method(),
+                            call.path(), call.reference(), status);
+                }
+                return reply;
+            });
         } catch (RestClientException ex) {
+            LOG.warn("payment gateway {} {} for {} failed: {}", call.method(), call.path(), call.reference(),
+                    ex.getClass().getSimpleName());
             return GatewayReply.unavailable();
         }
+    }
+
+    private record CallLabel(String method, String path, String reference) {
     }
 
     @FunctionalInterface

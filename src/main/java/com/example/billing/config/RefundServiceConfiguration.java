@@ -20,6 +20,12 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class RefundServiceConfiguration {
 
+    private final Clock clock;
+
+    public RefundServiceConfiguration(Clock clock) {
+        this.clock = clock;
+    }
+
     @Bean
     public RefundLedger refundLedger(
             PaymentRepository payments,
@@ -27,7 +33,6 @@ public class RefundServiceConfiguration {
             PaymentJournal journal,
             IdGenerator ids
     ) {
-        Clock clock = journal.clock();
         RefundSettler settler = new RefundSettler(payments, refunds, journal, clock);
         return new RefundLedger(new RefundSteps(refunds, settler, ids, clock));
     }

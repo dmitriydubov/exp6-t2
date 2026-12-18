@@ -23,11 +23,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("risk-infra-errors")
+@ExtendWith(OutputCaptureExtension.class)
 class RestClientPaymentGatewayTest {
 
     private static final GatewayStub STUB = GatewayStub.start();
@@ -208,6 +212,32 @@ class RestClientPaymentGatewayTest {
         assertNull(lookup.header("Idempotency-Key"));
         assertEquals("merchantReference=ref-1", STUB.requests(GatewayStub.REFUND_STATUS).get(0).query());
         assertEquals(9, STUB.requests().size());
+    }
+
+    @Test
+    @DisplayName("AC-7: временный сбой шлюза пишет в журнал операцию, код или вид ошибки и идентификатор, без тела")
+    void ac7TransientFailuresAreLogged(CapturedOutput output) throws IOException {
+        STUB.script(GatewayStub.CHARGE, Reply.of(503, "{\"secret\":\"body-text\"}"));
+        RestClientPaymentGateway gateway = gateway("USD");
+
+        gateway.charge(ORDER);
+        gateway.charge(ORDER);
+        gateway.findRefund("ref-9");
+        int closedPort;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            closedPort = socket.getLocalPort();
+        }
+        new RestClientPaymentGateway(GatewayHttpClients.create("http://127.0.0.1:" + closedPort,
+                Duration.ofSeconds(1), READ_TIMEOUT), new GatewayResponseParser(JsonMapper.builder().build()),
+                JsonMapper.builder().build(), "USD").findCharge("pay-7");
+
+        String log = output.getOut();
+        assertEquals(1, log.split("payment gateway POST /v1/charges for pay-1 answered HTTP 503: outcome unknown",
+                -1).length - 1, log);
+        assertEquals(false, log.contains("body-text"));
+        assertEquals(false, log.contains("for ref-9"));
+        assertEquals(true, log.contains("payment gateway GET /v1/charges for pay-7 failed: ResourceAccessException"),
+                log);
     }
 
     private static RestClientPaymentGateway gateway(String currency) {
