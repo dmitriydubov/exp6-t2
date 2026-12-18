@@ -27,18 +27,16 @@ public record RefundSettler(
     }
 
     /**
-     * Locks the payment of the refund and re-reads the refund; empty when it is no longer PENDING.
+     * Locks the payment of the refund, then re-reads the refund under that lock.
      */
-    public Optional<LockedRefund> lockPending(String refundId) {
+    public LockedRefund lock(String refundId) {
         Payment payment = lockPayment(require(refundId).paymentId());
-        Refund current = require(refundId);
-        return current.status() == RefundStatus.PENDING
-                ? Optional.of(new LockedRefund(payment, current))
-                : Optional.empty();
+        return new LockedRefund(payment, require(refundId));
     }
 
     /**
-     * Applies the resolution; empty when another path closed the refund first, and then nothing is written.
+     * Moves the locked refund from PENDING to the resolution; empty when the refund is no longer PENDING (another
+     * path closed it first), and then nothing is written.
      */
     public Optional<Refund> apply(LockedRefund locked, RefundResolution resolution) {
         Refund updated = locked.refund().resolved(resolution, clock.instant());

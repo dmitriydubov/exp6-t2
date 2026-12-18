@@ -21,18 +21,17 @@ public record PaymentSettler(
 ) {
 
     /**
-     * Locks the invoice of the payment and re-reads the payment; empty when it is no longer PENDING.
+     * Locks the invoice of the payment, then re-reads the payment under that lock.
      */
-    public Optional<LockedPayment> lockPending(String paymentId) {
+    public LockedPayment lock(String paymentId) {
         String invoiceId = require(paymentId).invoiceId();
         Invoice invoice = invoices.lockById(invoiceId).orElseThrow(() -> BillingException.notFound(invoiceId));
-        return Optional.of(require(paymentId))
-                .filter(payment -> payment.status() == PaymentStatus.PENDING)
-                .map(payment -> new LockedPayment(invoice, payment));
+        return new LockedPayment(invoice, require(paymentId));
     }
 
     /**
-     * Applies the resolution; empty when another path closed the payment first, and then nothing is written.
+     * Moves the locked payment from PENDING to the resolution; empty when the payment is no longer PENDING (another
+     * path closed it first), and then nothing is written.
      */
     public Optional<Payment> apply(LockedPayment locked, PaymentResolution resolution) {
         Payment updated = PaymentCalculator.resolve(locked.payment(), resolution, clock.instant());

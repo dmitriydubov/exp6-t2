@@ -36,10 +36,9 @@ public record PaymentSteps(
 
     public Payment recordCharge(String paymentId, Attempted<ChargeReply> attempted) {
         PaymentResolution resolution = ChargeResolutions.ofCharge(attempted.reply(), clock.instant());
-        return settler.lockPending(paymentId)
-                .map(locked -> locked.withPayment(PaymentCalculator.counted(locked.payment(), attempted.attempts())))
-                .flatMap(locked -> settler.apply(locked, resolution))
-                .orElseGet(() -> require(paymentId));
+        LockedPayment locked = settler.lock(paymentId);
+        settler.apply(locked.withPayment(PaymentCalculator.counted(locked.payment(), attempted.attempts())), resolution);
+        return require(paymentId);
     }
 
     /**
@@ -53,16 +52,14 @@ public record PaymentSteps(
         if (payments.findById(event.merchantReference()).isEmpty()) {
             return WebhookOutcome.UNKNOWN_PAYMENT;
         }
-        return settler.lockPending(event.merchantReference())
-                .flatMap(locked -> settler.apply(locked, ChargeResolutions.ofEvent(event)))
+        return settler.apply(settler.lock(event.merchantReference()), ChargeResolutions.ofEvent(event))
                 .map(applied -> WebhookOutcome.APPLIED)
                 .orElse(WebhookOutcome.ALREADY_FINAL);
     }
 
     public SettlementEffect recordLookup(String paymentId, GatewayReply<ChargeReply> reply) {
         return ChargeResolutions.ofLookup(reply, clock.instant())
-                .flatMap(resolution -> settler.lockPending(paymentId)
-                        .flatMap(locked -> settler.apply(locked, resolution)))
+                .flatMap(resolution -> settler.apply(settler.lock(paymentId), resolution))
                 .map(settled -> SettlementEffect.settled(settled.status()))
                 .orElseGet(() -> SettlementEffect.untouched(require(paymentId).status()));
     }

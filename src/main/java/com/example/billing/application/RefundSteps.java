@@ -6,7 +6,6 @@ import com.example.billing.domain.PaymentCalculator;
 import com.example.billing.domain.Refund;
 import com.example.billing.domain.RefundCalculator;
 import com.example.billing.domain.RefundDraft;
-import com.example.billing.domain.RefundResolution;
 import java.time.Clock;
 import java.util.Optional;
 
@@ -35,20 +34,15 @@ public record RefundSteps(
     }
 
     public Refund recordRefund(String refundId, GatewayReply<RefundReply> reply) {
-        return RefundResolutions.ofRefund(reply)
-                .flatMap(resolution -> settle(refundId, resolution))
-                .orElseGet(() -> require(refundId));
+        RefundResolutions.ofRefund(reply).ifPresent(resolution -> settler.apply(settler.lock(refundId), resolution));
+        return require(refundId);
     }
 
     public SettlementEffect recordLookup(String refundId, GatewayReply<RefundReply> reply) {
         return RefundResolutions.ofLookup(reply)
-                .flatMap(resolution -> settle(refundId, resolution))
+                .flatMap(resolution -> settler.apply(settler.lock(refundId), resolution))
                 .map(settled -> SettlementEffect.settled(settled.status()))
                 .orElseGet(() -> SettlementEffect.untouched(require(refundId).status()));
-    }
-
-    private Optional<Refund> settle(String refundId, RefundResolution resolution) {
-        return settler.lockPending(refundId).flatMap(locked -> settler.apply(locked, resolution));
     }
 
     private static RefundResult replay(Refund existing, Money amount) {
