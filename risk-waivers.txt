@@ -1,8 +1,8 @@
 risk-order src/main/java/com/example/billing/domain/GatewayEventType.java:fromWireName(String) # поиск константы перечисления по уникальному имени провода: совпадение одно или ни одного, порядок перебора на результат не влияет
-risk-volume src/main/java/com/example/billing/application/PaymentRepository.java:findByInvoice(String) # ТЗ требует полный список платежей счёта без страниц; рост — единицы платежей на счёт (новый платёж только после отказа прежнего)
-risk-volume src/main/java/com/example/billing/application/RefundRepository.java:findByPayment(String) # ТЗ требует полный список возвратов платежа без страниц; число возвратов ограничено суммой платежа, рост — единицы на платёж
-risk-volume src/main/java/com/example/billing/application/PaymentRepository.java:findPendingCreatedUpTo(Instant, int) # отбор сверки ограничен параметром limit, сервис передаёт 100 (LIMIT :limit в SQL)
-risk-volume src/main/java/com/example/billing/application/RefundRepository.java:findPendingCreatedUpTo(Instant, int) # отбор сверки ограничен параметром limit, сервис передаёт 100 (LIMIT :limit в SQL)
-risk-volume src/main/java/com/example/billing/application/OutboxRepository.java:findUnpublished(int) # партия публикации ограничена параметром limit, сервис передаёт 100 (LIMIT :limit в SQL)
+risk-volume src/main/java/com/example/billing/application/PaymentRepository.java:18 # ТЗ требует полный список платежей счёта без страниц; рост — единицы платежей на счёт (новый платёж только после отказа прежнего)
+risk-volume src/main/java/com/example/billing/application/RefundRepository.java:15 # ТЗ требует полный список возвратов платежа без страниц; число возвратов ограничено суммой платежа, рост — единицы на платёж
+risk-volume src/main/java/com/example/billing/application/PaymentRepository.java:20 # отбор сверки ограничен параметром limit, сервис передаёт 100 (LIMIT :limit в SQL)
+risk-volume src/main/java/com/example/billing/application/RefundRepository.java:19 # отбор сверки ограничен параметром limit, сервис передаёт 100 (LIMIT :limit в SQL)
+risk-volume src/main/java/com/example/billing/application/OutboxRepository.java:12 # партия публикации ограничена параметром limit, сервис передаёт 100 (LIMIT :limit в SQL)
 risk-volume src/main/java/com/example/billing/application/OutboxPublishingService.java:publishPending() # цикл по одной партии из не более чем 100 событий; запрос партии выполняется один раз, отметка — по одной строке на событие
 risk-volume src/main/java/com/example/billing/application/ReconciliationService.java:reconcile() # циклы по отборам не более чем из 100 платежей и 100 возвратов; запрос статуса шлюза и шаг итога — по одному на запись, как требует ТЗ
