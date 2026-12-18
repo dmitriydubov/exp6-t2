@@ -19,6 +19,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 final class JdbcRepositorySupport {
 
+    private static final String PENDING = "PENDING";
+
     @FunctionalInterface
     interface RowReader<T> {
         T read(ResultSet rs) throws SQLException;
@@ -37,6 +39,15 @@ final class JdbcRepositorySupport {
 
     static int execute(JdbcClient jdbc, String sql, Map<String, Object> values) {
         return jdbc.sql(sql).params(values).update();
+    }
+
+    /**
+     * Runs {@code update} on the row {@code :id} only while its status is PENDING; {@code false} means zero rows.
+     */
+    static boolean updateWhilePending(JdbcClient jdbc, String update, Map<String, Object> values) {
+        Map<String, Object> bound = new LinkedHashMap<>(values);
+        bound.put("pending", PENDING);
+        return execute(jdbc, update + " WHERE id = :id AND status = :pending", bound) == 1;
     }
 
     static void insertRow(JdbcClient jdbc, String table, String columnsCsv, Object... values) {

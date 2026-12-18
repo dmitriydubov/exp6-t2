@@ -37,6 +37,12 @@ public class JdbcInvoiceRepository implements InvoiceRepository {
     }
 
     @Override
+    public Optional<Invoice> lockById(String id) {
+        return JdbcRepositorySupport.queryOptional(jdbc, SELECT_COLS + " WHERE id = :id FOR UPDATE", Map.of("id", id),
+                this::mapInvoice);
+    }
+
+    @Override
     public List<Invoice> findByAccount(String accountId) {
         String sql = SELECT_COLS + " WHERE account_id = :accountId ORDER BY issued_at ASC, id ASC";
         return JdbcRepositorySupport.queryList(jdbc, sql, Map.of("accountId", accountId), this::mapInvoice);
@@ -75,6 +81,16 @@ public class JdbcInvoiceRepository implements InvoiceRepository {
     public void updateStatus(String id, InvoiceStatus status, Instant paidAt) {
         JdbcRepositorySupport.execute(jdbc, "UPDATE invoices SET status = :status, paid_at = :paidAt WHERE id = :id",
                 JdbcRepositorySupport.params("status", status.name(), "paidAt", JdbcRepositorySupport.toUtc(paidAt), "id", id));
+    }
+
+    @Override
+    public boolean markPaid(String id, Instant paidAt) {
+        String sql = "UPDATE invoices SET status = :paid, paid_at = :paidAt WHERE id = :id AND status = :open";
+        return JdbcRepositorySupport.execute(jdbc, sql, JdbcRepositorySupport.params(
+                "paid", InvoiceStatus.PAID.name(),
+                "paidAt", JdbcRepositorySupport.toUtc(paidAt),
+                "id", id,
+                "open", InvoiceStatus.OPEN.name())) == 1;
     }
 
     private void insertLines(String invoiceId, List<InvoiceLine> lines) {

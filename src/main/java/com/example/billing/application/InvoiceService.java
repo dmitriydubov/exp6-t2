@@ -25,6 +25,7 @@ public class InvoiceService {
     private static final String ENTITY_SUBSCRIPTION = "SUBSCRIPTION";
 
     private final InvoiceRepository invoices;
+    private final InvoiceGuard guard;
     private final SubscriptionRepository subscriptions;
     private final AccountService accounts;
     private final PlanService plans;
@@ -35,6 +36,7 @@ public class InvoiceService {
 
     public InvoiceService(
             InvoiceRepository invoices,
+            InvoiceGuard guard,
             SubscriptionRepository subscriptions,
             AccountService accounts,
             PlanService plans,
@@ -44,6 +46,7 @@ public class InvoiceService {
             Clock clock
     ) {
         this.invoices = invoices;
+        this.guard = guard;
         this.subscriptions = subscriptions;
         this.accounts = accounts;
         this.plans = plans;
@@ -125,10 +128,8 @@ public class InvoiceService {
     }
 
     private Invoice requireOpenInvoice(String rawInvoiceId) {
-        Invoice current = getById(rawInvoiceId);
-        if (current.status() != InvoiceStatus.OPEN) {
-            throw BillingException.unprocessable("INVOICE_NOT_OPEN", current.status().name());
-        }
+        Invoice current = guard.lock(InputValidator.requireKey(rawInvoiceId, "invoiceId"));
+        guard.requireSettleable(current);
         return current;
     }
 }
